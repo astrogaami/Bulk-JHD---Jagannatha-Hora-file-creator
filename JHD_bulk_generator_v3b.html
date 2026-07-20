@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JHD Bulk Generator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * { 
+            margin: 0; 
+            padding: 0; 
+            box-sizing: border-box; 
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #f8fafc;
+            color: #334155;
+            line-height: 1.6;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #3b82f6;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 1.5em;
+            font-weight: 600;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+        
+        .section {
+            padding: 20px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        
+        .section:last-child {
+            border-bottom: none;
+        }
+        
+        .section-title {
+            font-size: 1.1em;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #1e293b;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+            font-size: 0.9em;
+        }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            font-size: 14px;
+            background: white;
+        }
+        
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
+        }
+        
+        textarea {
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+            min-height: 220px;
+            max-height: 600px;
+        }
+        
+        .btn {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 8px;
+            margin-bottom: 8px;
+        }
+        
+        .btn:hover {
+            background: #2563eb;
+        }
+        
+        .btn-secondary {
+            background: #6b7280;
+        }
+        
+        .btn-secondary:hover {
+            background: #4b5563;
+        }
+        
+        .btn-success {
+            background: #059669;
+        }
+        
+        .btn-success:hover {
+            background: #047857;
+        }
+        
+        .format-hint {
+            background: #f0f9ff;
+            border: 1px solid #0ea5e9;
+            border-radius: 4px;
+            padding: 8px;
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+            margin-bottom: 10px;
+        }
+        
+        .mode-toggle {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 15px;
+        }
+        
+        .mode-toggle label {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+        
+        .mode-toggle input {
+            width: auto;
+            margin-right: 6px;
+        }
+        
+        .processing-box {
+            background: #f0f9ff;
+            border: 1px solid #0ea5e9;
+            border-radius: 4px;
+            padding: 15px;
+            display: none;
+        }
+        
+        .processing-box h4 {
+            margin-bottom: 10px;
+            color: #0c4a6e;
+        }
+        
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            font-size: 0.9em;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .progress-bar {
+            background: #e5e7eb;
+            height: 6px;
+            border-radius: 3px;
+            overflow: hidden;
+            margin: 15px 0;
+        }
+        
+        .progress-fill {
+            background: #3b82f6;
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .log-box {
+            background: #1f2937;
+            color: #e5e7eb;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            padding: 10px;
+            border-radius: 4px;
+            height: 150px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+        
+        .log-entry {
+            margin-bottom: 2px;
+        }
+        
+        .log-success { color: #34d399; }
+        .log-error { color: #f87171; }
+        .log-info { color: #60a5fa; }
+        
+        .help-section {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+        
+        .help-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .help-content {
+            display: none;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        
+        .help-content.show {
+            display: block;
+        }
+        
+        .help-list {
+            margin: 10px 0 10px 20px;
+        }
+        
+        .help-list li {
+            margin-bottom: 5px;
+        }
+        
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        
+        .about-box {
+            background: #f0fdf4;
+            border: 1px solid #22c55e;
+            border-radius: 4px;
+            padding: 15px;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+        
+        .about-box h4 {
+            color: #166534;
+            margin-bottom: 8px;
+        }
+        
+        .about-box a {
+            color: #2563eb;
+            text-decoration: none;
+        }
+        
+        .about-box a:hover {
+            text-decoration: underline;
+        }
+        
+        @media (max-width: 768px) {
+            .container { margin: 10px; }
+            .grid-2 { grid-template-columns: 1fr; }
+            .mode-toggle { flex-direction: column; gap: 10px; }
+            .controls { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>🌟 Astrogaami - JHD Bulk Generator</h1>
+            <p>Generate accurate horoscope JHD files for research &nbsp;·&nbsp; v3</p>
+        </div>
+
+        <!-- Data Input Section -->
+        <div class="section">
+            <div class="section-title">📝 Enter Your Data</div>
+            
+            <div class="mode-toggle">
+                <label>
+                    <input type="radio" name="inputMode" value="manual" checked onchange="toggleInputMode()">
+                    Manual Entry (paste CSV rows)
+                </label>
+                <label>
+                    <input type="radio" name="inputMode" value="file" onchange="toggleInputMode()">
+                    File Upload (bulk processing)
+                </label>
+            </div>
+
+            <!-- Naming Convention — always visible so user can set before processing -->
+            <div style="margin-bottom: 15px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                <div style="font-size: 0.85em; font-weight: 600; color: #475569; margin-bottom: 10px;">🏷️ Output File Naming</div>
+                <div class="grid-2">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label for="filePrefix" style="font-size:0.82em; color:#64748b;">Prefix (optional)</label>
+                        <input type="text" id="filePrefix" placeholder="e.g. Research_ or Client_">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label for="namingStyle" style="font-size:0.82em; color:#64748b;">Naming Style</label>
+                        <select id="namingStyle">
+                            <option value="name_date">Name + Date  →  Sandeep_1982-05-27.jhd</option>
+                            <option value="name_only">Name Only  →  Sandeep.jhd</option>
+                            <option value="sequential">Sequential  →  Chart_001.jhd</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manual Entry -->
+            <div id="manualEntry">
+                <div class="format-hint">
+                    Format: Name,Year,Month,Day,Hour,Minute,Second,City,Country
+                </div>
+                <textarea id="manualData" placeholder="Sandeep,1982,05,27,23,27,0,Amalapuram,India&#10;John,1985,12,15,10,30,0,New York,USA&#10;Maria,1990,08,12,14,15,30,London,UK"></textarea>
+                <div style="margin-top: 10px;">
+                    <button class="btn" onclick="processData()">🚀 Process</button>
+                    <button class="btn btn-secondary" onclick="clearData()">🗑️ Clear</button>
+                    <button class="btn btn-secondary" onclick="downloadTemplate()">📄 Template</button>
+                    <button class="btn btn-secondary" onclick="loadSample()">📋 Sample</button>
+                </div>
+            </div>
+
+            <!-- File Upload -->
+            <div id="fileEntry" style="display: none;">
+                <div class="form-group">
+                    <label for="dataFile">Choose CSV or Excel file:</label>
+                    <input type="file" id="dataFile" accept=".csv,.xlsx,.xls" onchange="handleFileUpload(event)">
+                </div>
+                <button class="btn btn-secondary" onclick="downloadTemplate()">📄 Download Template</button>
+            </div>
+        </div>
+
+        <!-- Processing Section -->
+        <div class="section" id="processingSection" style="display: none;">
+            <div class="section-title">🚀 Generate JHD Files</div>
+            
+            <div class="processing-box" style="display: block;">
+                <div class="status-row">
+                    <span><strong>Ready:</strong> <span id="recordCount">0</span> records</span>
+                    <span>📦 Output: ZIP download</span>
+                </div>
+                
+                <div class="controls" style="margin-top: 10px;">
+                    <button class="btn" id="startBtn" onclick="startProcessing()">🚀 Start Processing</button>
+                    <button class="btn btn-secondary" id="pauseBtn" onclick="pauseProcessing()" disabled>⏸️ Pause</button>
+                    <button class="btn btn-secondary" id="resumeBtn" onclick="resumeProcessing()" disabled>▶️ Resume</button>
+                    <button class="btn btn-secondary" onclick="resetProcessing()">⏹️ Reset</button>
+                    <button class="btn btn-success" id="downloadBtn" onclick="downloadZip()" disabled>📦 Download ZIP</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress -->
+        <div id="progressContainer" style="display: none; padding: 0 20px;">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div style="text-align: center; font-size: 0.9em;" id="progressText">Ready to start...</div>
+        </div>
+
+        <!-- Log -->
+        <div style="padding: 0 20px 20px;">
+            <div class="log-box" id="logContainer"></div>
+        </div>
+
+        <!-- Help -->
+        <div class="section">
+            <div class="help-section">
+                <div class="help-title" onclick="toggleHelp()">❓ Help & Guidelines (Click to expand)</div>
+                <div class="help-content" id="helpContent">
+                    <div style="margin-bottom: 15px;">
+                        <strong>✅ DO's for Best Results:</strong>
+                        <ul class="help-list">
+                            <li>Use complete city names: "New York" not "NY"</li>
+                            <li>Include country: Always specify country for accuracy</li>
+                            <li>Use 24-hour format: 14 for 2 PM, not 2</li>
+                            <li>No quotes needed: Cities with spaces work fine</li>
+                            <li>Test first: Try 2-3 records before bulk processing</li>
+                            <li>Wait for API: Better accuracy than fallbacks</li>
+                        </ul>
+                    </div>
+                    
+                    <div style="margin-bottom: 15px;">
+                        <strong>❌ DON'Ts to Avoid Issues:</strong>
+                        <ul class="help-list">
+                            <li>Don't use abbreviations: "NYC" → "New York"</li>
+                            <li>Don't skip seconds: Use 0 if unknown</li>
+                            <li>Don't rush processing: Let tool handle API delays</li>
+                            <li>Don't close browser: Keep tab open during processing</li>
+                            <li>Don't rush processing: Use Pause/Resume for large unattended runs</li>
+                        </ul>
+                    </div>
+                    
+                    <div>
+                        <strong>⚡ Pro Tips:</strong>
+                        <ul class="help-list">
+                            <li>Batch size: Any size supported; larger batches just take longer</li>
+                            <li>Peak hours: API sources work best during off-peak hours</li>
+                            <li>Re-process fallbacks: Retry failed records later</li>
+                            <li>Quality check: Review accuracy report after completion</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- About -->
+        <div class="section">
+            <div class="about-box">
+                <h4>🌟 About Jagannatha Hora</h4>
+                <p style="margin-bottom: 10px;">
+                    <strong>Jagannatha Hora</strong> is a free astrology software designed and written by PVR Narasimha Rao. 
+                    It is unmatched in terms of its comprehensive range of astrological calculations and features offered.
+                </p>
+                <p style="margin-bottom: 10px;">
+                    <strong>Download:</strong> <a href="https://www.vedicastrologer.org/jh/" target="_blank">www.vedicastrologer.org/jh</a> 
+                    to open and work with JHD files.
+                </p>
+                <p>
+                    This <strong>JHD Bulk Generator</strong> is a research tool that creates multiple horoscope files efficiently using open-source APIs 
+                    for accurate geographical coordinates and timezone calculations.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentData = [];
+        let processedCount = 0;
+        let totalCount = 0;
+        let isPaused = false;
+        let isStopped = false;
+        let processingIndex = 0;
+        let generatedFiles = [];
+        let apiFailureCount = 0;
+        let consecutiveFailures = 0;
+        let adaptiveDelay = 1500; // Bug 8 fix: start lower; floor also lowered to 500ms
+
+        // Toggle input mode
+        function toggleInputMode() {
+            const mode = document.querySelector('input[name="inputMode"]:checked').value;
+            document.getElementById('manualEntry').style.display = mode === 'manual' ? 'block' : 'none';
+            document.getElementById('fileEntry').style.display = mode === 'file' ? 'block' : 'none';
+        }
+
+        // Toggle help section
+        function toggleHelp() {
+            const content = document.getElementById('helpContent');
+            content.classList.toggle('show');
+        }
+
+        // Load sample data
+        function loadSample() {
+            const sample = `Sandeep,1982,05,27,23,27,0,Amalapuram,India
+Einstein,1879,03,14,11,30,0,Ulm,Germany
+Tesla,1856,07,10,00,00,0,Smiljan,Croatia
+Gandhi,1869,10,02,07,30,0,Porbandar,India`;
+            document.getElementById('manualData').value = sample;
+            log('📋 Sample data loaded!', 'success');
+        }
+
+        // Clear data
+        function clearData() {
+            document.getElementById('manualData').value = '';
+            log('🗑️ Data cleared', 'info');
+        }
+
+        // Download template
+        function downloadTemplate() {
+            const template = 'Name,Birth_Year,Birth_Month,Birth_Day,Birth_Hour,Birth_Minute,Birth_Second,Birth_City,Birth_Country\nSandeep,1982,05,27,23,27,0,Amalapuram,India\nJohn,1985,12,15,10,30,0,New York,USA';
+            downloadFile(template, 'jhd_template.csv', 'text/csv');
+            log('📄 Template downloaded', 'success');
+        }
+
+        // Process data (manual or file)
+        function processData() {
+            const manualData = document.getElementById('manualData').value.trim();
+            if (!manualData) {
+                log('Please enter some data', 'error');
+                return;
+            }
+
+            try {
+                log('Processing data...', 'info');
+                const headers = 'Name,Birth_Year,Birth_Month,Birth_Day,Birth_Hour,Birth_Minute,Birth_Second,Birth_City,Birth_Country';
+                const dataToProcess = headers + '\n' + manualData;
+                
+                currentData = parseCSV(dataToProcess);
+                totalCount = currentData.length;
+                
+                if (totalCount > 0) {
+                    updateRecordCount();
+                    document.getElementById('processingSection').style.display = 'block';
+                    log(`✅ Loaded ${totalCount} records successfully!`, 'success');
+                    
+                    if (totalCount > 200) {
+                        log('ℹ️ Very large batch detected (>200). Processing will continue — expect longer run time.', 'info');
+                    }
+                } else {
+                    log('No valid records found', 'error');
+                }
+            } catch (error) {
+                log(`Error: ${error.message}`, 'error');
+            }
+        }
+
+        // Handle file upload
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            log(`Loading file: ${file.name}`, 'info');
+            
+            // Bug 7 fix: detect Excel binary files and show actionable error
+            const isExcel = file.name.match(/\.xlsx?$/i);
+            if (isExcel) {
+                log('❌ Excel files (.xlsx/.xls) cannot be read directly. Please save as CSV (File → Save As → CSV) and re-upload.', 'error');
+                event.target.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    currentData = parseCSV(e.target.result);
+                    totalCount = currentData.length;
+                    
+                    if (totalCount > 0) {
+                        updateRecordCount();
+                        document.getElementById('processingSection').style.display = 'block';
+                        log(`✅ File loaded: ${totalCount} records found`, 'success');
+                        
+                        if (totalCount > 300) {
+                            log('ℹ️ Very large file (>300 records). Processing will continue unattended.', 'info');
+                        }
+                    } else {
+                        log('No valid records found in file', 'error');
+                    }
+                } catch (error) {
+                    log(`Error loading file: ${error.message}`, 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // Update record count
+        function updateRecordCount() {
+            document.getElementById('recordCount').textContent = totalCount;
+        }
+
+        // Parse CSV
+        function parseCSV(csvText) {
+            const lines = csvText.split('\n').filter(line => line.trim());
+            if (lines.length < 2) throw new Error('Need at least header and one data row');
+            
+            const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+            const records = [];
+            
+            let skippedRows = 0;
+            for (let i = 1; i < lines.length; i++) {
+                const values = parseCSVLine(lines[i]);
+                if (values.length !== headers.length) {
+                    // Bug 5 fix: warn about skipped rows instead of silently dropping them
+                    skippedRows++;
+                    continue;
+                }
+                
+                const record = {};
+                headers.forEach((header, index) => {
+                    record[header] = values[index].trim().replace(/"/g, '');
+                });
+                
+                if (record.Name) records.push(record);
+            }
+            
+            if (skippedRows > 0) {
+                // Report after parsing so the message shows in the log
+                setTimeout(() => log(`⚠️ ${skippedRows} row(s) skipped: column count didn't match headers. Check for unquoted commas in city/country names.`, 'error'), 0);
+            }
+            return records;
+        }
+
+        // Parse CSV line
+        function parseCSVLine(line) {
+            const values = [];
+            let current = '';
+            let inQuotes = false;
+            
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                
+                if (char === '"') {
+                    inQuotes = !inQuotes;
+                } else if (char === ',' && !inQuotes) {
+                    values.push(current);
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            
+            values.push(current);
+            return values;
+        }
+
+        // ─── Multi-source location cascade (no API key required) ─────────────────
+        // Source 1: Nominatim (OpenStreetMap)
+        // Source 2: Photon by Komoot (OSM-backed, no key)
+        // Source 3: GeoNames web services (username=demo, public endpoint)
+        // If all fail → throw so caller can use intelligent fallback
+
+        async function searchLocationAPI(query) {
+            // Try each source in order; return on first success
+            const sources = [
+                () => searchNominatim(query),
+                () => searchPhoton(query),
+                () => searchGeoNames(query)
+            ];
+
+            let lastError = null;
+            for (const source of sources) {
+                try {
+                    const results = await source();
+                    if (results && results.length > 0) return results;
+                } catch (e) {
+                    lastError = e;
+                }
+            }
+            throw lastError || new Error('All location sources exhausted');
+        }
+
+        // Intelligently pick best match from a list of candidates
+        // Prefers candidate whose country matches the hint in the query string
+        function pickBestMatch(candidates, query) {
+            if (!candidates || candidates.length === 0) return null;
+            if (candidates.length === 1) return candidates[0];
+
+            const queryLower = query.toLowerCase();
+            // Score: +2 if country string appears in query, +1 if city appears
+            const scored = candidates.map(c => {
+                let score = 0;
+                if (c.country && queryLower.includes(c.country.toLowerCase())) score += 2;
+                if (c.name && queryLower.includes(c.name.toLowerCase().split(',')[0])) score += 1;
+                return { ...c, _score: score };
+            });
+            scored.sort((a, b) => b._score - a._score);
+            return scored[0];
+        }
+
+        async function searchNominatim(query) {
+            const encoded = encodeURIComponent(query);
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encoded}&limit=5&addressdetails=1`;
+            const response = await fetch(url, {
+                headers: { 'User-Agent': 'AstroGaami-JHD-BulkGenerator/3.0 (astrogaami@gmail.com)' }
+            });
+            if (!response.ok) throw new Error(`Nominatim HTTP ${response.status}`);
+            const data = await response.json();
+            if (!data || data.length === 0) throw new Error('Nominatim: no results');
+
+            const candidates = data.map(item => ({
+                name: item.display_name,
+                lat: parseFloat(item.lat),
+                lng: parseFloat(item.lon),
+                country: item.address?.country || '',
+                countryCode: item.address?.country_code?.toUpperCase() || ''
+            }));
+            const best = pickBestMatch(candidates, query);
+            log(`📍 Nominatim → ${best.name.split(',').slice(0,2).join(',')}`, 'info');
+            return [best];
+        }
+
+        async function searchPhoton(query) {
+            const encoded = encodeURIComponent(query);
+            const url = `https://photon.komoot.io/api/?q=${encoded}&limit=5&lang=en`;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Photon HTTP ${response.status}`);
+            const data = await response.json();
+            if (!data || !data.features || data.features.length === 0) throw new Error('Photon: no results');
+
+            const candidates = data.features.map(f => ({
+                name: [f.properties.name, f.properties.city, f.properties.country].filter(Boolean).join(', '),
+                lat: f.geometry.coordinates[1],
+                lng: f.geometry.coordinates[0],
+                country: f.properties.country || '',
+                countryCode: f.properties.countrycode?.toUpperCase() || ''
+            }));
+            const best = pickBestMatch(candidates, query);
+            log(`📍 Photon → ${best.name.split(',').slice(0,2).join(',')}`, 'info');
+            return [best];
+        }
+
+        async function searchGeoNames(query) {
+            // GeoNames free public API (username=demo has low quota but works as last resort)
+            const parts = query.split(',').map(s => s.trim());
+            const city = encodeURIComponent(parts[0]);
+            const country = parts[1] ? `&country=${encodeURIComponent(parts[1])}` : '';
+            const url = `https://secure.geonames.org/searchJSON?q=${city}${country}&maxRows=5&username=demo&type=json`;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`GeoNames HTTP ${response.status}`);
+            const data = await response.json();
+            if (!data || !data.geonames || data.geonames.length === 0) throw new Error('GeoNames: no results');
+
+            const candidates = data.geonames.map(g => ({
+                name: [g.name, g.adminName1, g.countryName].filter(Boolean).join(', '),
+                lat: parseFloat(g.lat),
+                lng: parseFloat(g.lng),
+                country: g.countryName || '',
+                countryCode: g.countryCode || ''
+            }));
+            const best = pickBestMatch(candidates, query);
+            log(`📍 GeoNames → ${best.name.split(',').slice(0,2).join(',')}`, 'info');
+            return [best];
+        }
+
+        async function getTimezoneInfo(lat, lng) {
+            // Bug 3 fix: removed dead initial standardOffset assignment;
+            // expanded regional coverage so non-India/China/USEast locations
+            // get correct UTC offset instead of falling back to double-negated longitude estimate.
+            // JHD convention: convertToJHDTimezone takes the UTC offset (positive=East)
+            // and returns JHD value (negative=East, matching the sample file).
+            var standardOffset = null;
+
+            // ── Asia ──────────────────────────────────────────────────────
+            if (lat >= 6 && lat <= 37 && lng >= 68 && lng <= 97) {
+                standardOffset = 5.5;   // India (IST UTC+5:30)
+            } else if (lat >= 18 && lat <= 55 && lng >= 73 && lng <= 135) {
+                standardOffset = 8;     // China/Singapore/HK (CST UTC+8)
+            } else if (lat >= 24 && lat <= 49 && lng >= 129 && lng <= 146) {
+                standardOffset = 9;     // Japan/Korea (JST UTC+9)
+            } else if (lat >= -10 && lat <= 30 && lng >= 42 && lng <= 65) {
+                standardOffset = 3.5;   // Iran/Gulf area (rough)
+            } else if (lat >= 12 && lat <= 42 && lng >= 35 && lng <= 60) {
+                standardOffset = 3;     // Arabia/East Africa (UTC+3)
+            } else if (lat >= -50 && lat <= 10 && lng >= 110 && lng <= 155) {
+                standardOffset = 10;    // Australia East (AEST UTC+10)
+            } else if (lat >= -40 && lat <= -10 && lng >= 113 && lng <= 130) {
+                standardOffset = 9.5;   // Australia Central (ACST UTC+9:30)
+            // ── Europe ────────────────────────────────────────────────────
+            } else if (lat >= 36 && lat <= 71 && lng >= -10 && lng <= 2) {
+                standardOffset = 0;     // UK/Portugal/Iceland (UTC+0)
+            } else if (lat >= 36 && lat <= 71 && lng >= 2 && lng <= 25) {
+                standardOffset = 1;     // Central Europe (CET UTC+1)
+            } else if (lat >= 36 && lat <= 71 && lng >= 25 && lng <= 45) {
+                standardOffset = 2;     // Eastern Europe/Israel (EET UTC+2)
+            // ── Americas ──────────────────────────────────────────────────
+            } else if (lat >= 24 && lat <= 49 && lng >= -84 && lng <= -66) {
+                standardOffset = -5;    // USA East (EST UTC-5)
+            } else if (lat >= 24 && lat <= 49 && lng >= -100 && lng <= -84) {
+                standardOffset = -6;    // USA Central (CST UTC-6)
+            } else if (lat >= 24 && lat <= 49 && lng >= -117 && lng <= -100) {
+                standardOffset = -7;    // USA Mountain (MST UTC-7)
+            } else if (lat >= 24 && lat <= 60 && lng >= -130 && lng <= -117) {
+                standardOffset = -8;    // USA West (PST UTC-8)
+            } else if (lat >= -55 && lat <= 5 && lng >= -74 && lng <= -35) {
+                standardOffset = -3;    // Brazil (BRT UTC-3)
+            } else if (lat >= -55 && lat <= 5 && lng >= -82 && lng <= -74) {
+                standardOffset = -4;    // Colombia/Venezuela (UTC-4)
+            // ── Africa ────────────────────────────────────────────────────
+            } else if (lat >= -35 && lat <= 38 && lng >= -20 && lng <= 42) {
+                standardOffset = 1;     // West/Central Africa (WAT UTC+1)
+            }
+
+            // Fallback: derive from longitude if no regional match
+            if (standardOffset === null) {
+                standardOffset = Math.round((lng / 15) * 2) / 2; // nearest 0.5h
+            }
+
+            var finalJhdOffset = convertToJHDTimezone(standardOffset);
+            return { jhdOffset: finalJhdOffset };
+        }
+
+        function convertToJHDTimezone(utcOffsetHours) {
+            if (utcOffsetHours >= 0) {
+                if (utcOffsetHours === 0) return -1.0;
+                else if (utcOffsetHours === 3) return -5.0;
+                else if (utcOffsetHours === 5.5) return -5.3;
+                else return -utcOffsetHours;
+            } else {
+                return Math.abs(utcOffsetHours);
+            }
+        }
+
+        function getJHDTimezoneOffset(lat, lng) {
+            var basicOffset = lng / 15;
+            var roundedOffset = Math.round(basicOffset * 2) / 2;
+            var fullHourOffset = Math.round(basicOffset);
+            var useFullHour = Math.abs(basicOffset - fullHourOffset) <= 0.4;
+            var finalOffset = useFullHour ? fullHourOffset : roundedOffset;
+            return -finalOffset;
+        }
+
+        async function getLocationDataWithIntelligence(birthPlace, recordIndex) {
+            const maxRetries = 3;
+            
+            for (let attempt = 1; attempt <= maxRetries; attempt++) {
+                try {
+                    if (consecutiveFailures >= 3) {
+                        const waitTime = Math.min(consecutiveFailures * 3000, 15000);
+                        await new Promise(resolve => setTimeout(resolve, waitTime));
+                    }
+                    
+                    if (attempt > 1) {
+                        await new Promise(resolve => setTimeout(resolve, adaptiveDelay));
+                    }
+                    
+                    const locations = await searchLocationAPI(birthPlace);
+                    
+                    if (locations && locations.length > 0) {
+                        const location = locations[0];
+                        const timezoneInfo = await getTimezoneInfo(location.lat, location.lng);
+                        
+                        consecutiveFailures = 0;
+                        adaptiveDelay = Math.max(adaptiveDelay * 0.9, 500);
+                        
+                        return {
+                            lat: location.lat,
+                            lng: location.lng,
+                            jhdOffset: timezoneInfo.jhdOffset,
+                            source: 'api',
+                            accuracy: 'high'
+                        };
+                    } else {
+                        throw new Error('No results returned');
+                    }
+                } catch (error) {
+                    consecutiveFailures++;
+                    apiFailureCount++;
+                    adaptiveDelay = Math.min(adaptiveDelay * 1.5, 10000);
+                    
+                    if (attempt < maxRetries) {
+                        const waitTime = attempt * 1000;
+                        await new Promise(resolve => setTimeout(resolve, waitTime));
+                    }
+                }
+            }
+            
+            // All sources failed — use intelligent regional fallback
+            log(`⚠️ All location sources failed for "${birthPlace}" — using regional/name fallback`, 'error');
+            const fallback = getIntelligentFallback(birthPlace);
+            return fallback; // source and accuracy already set inside getIntelligentFallback
+        }
+
+        function getIntelligentFallback(birthPlace) {
+            // Bug 10 fix: expanded regional fallbacks — previous default was always
+            // Amalapuram, India for ALL non-India/US locations (Europe, Japan, etc.)
+            const placeLower = birthPlace.toLowerCase();
+
+            // India
+            if (placeLower.includes('india') ||
+                ['mumbai','delhi','bangalore','bengaluru','chennai','kolkata','hyderabad','amalapuram','pune','ahmedabad'].some(c => placeLower.includes(c))) {
+                log(`⚠️ API fallback used for "${birthPlace}" → India centre`, 'error');
+                return { lat: 20.5937, lng: 78.9629, jhdOffset: -5.3, source: 'fallback', accuracy: 'medium' };
+            }
+            // USA / Canada
+            if (placeLower.includes('usa') || placeLower.includes('united states') || placeLower.includes('canada') ||
+                ['new york','los angeles','chicago','houston','toronto','vancouver'].some(c => placeLower.includes(c))) {
+                log(`⚠️ API fallback used for "${birthPlace}" → USA centre`, 'error');
+                return { lat: 39.8283, lng: -98.5795, jhdOffset: 6.0, source: 'fallback', accuracy: 'medium' };
+            }
+            // UK / Ireland
+            if (placeLower.includes('uk') || placeLower.includes('united kingdom') || placeLower.includes('england') ||
+                placeLower.includes('britain') || placeLower.includes('ireland') ||
+                ['london','manchester','birmingham','glasgow','dublin'].some(c => placeLower.includes(c))) {
+                log(`⚠️ API fallback used for "${birthPlace}" → UK centre`, 'error');
+                return { lat: 52.3555, lng: -1.1743, jhdOffset: 1.0, source: 'fallback', accuracy: 'medium' };
+            }
+            // Germany / Central Europe
+            if (placeLower.includes('germany') || placeLower.includes('france') || placeLower.includes('netherlands') ||
+                placeLower.includes('italy') || placeLower.includes('spain') || placeLower.includes('europe') ||
+                ['berlin','paris','rome','madrid','amsterdam','vienna'].some(c => placeLower.includes(c))) {
+                log(`⚠️ API fallback used for "${birthPlace}" → Central Europe`, 'error');
+                return { lat: 50.1109, lng: 8.6821, jhdOffset: -1.0, source: 'fallback', accuracy: 'medium' };
+            }
+            // China / East Asia
+            if (placeLower.includes('china') || placeLower.includes('japan') || placeLower.includes('korea') ||
+                ['beijing','shanghai','tokyo','osaka','seoul'].some(c => placeLower.includes(c))) {
+                log(`⚠️ API fallback used for "${birthPlace}" → East Asia`, 'error');
+                return { lat: 35.6762, lng: 139.6503, jhdOffset: -9.0, source: 'fallback', accuracy: 'medium' };
+            }
+            // Australia
+            if (placeLower.includes('australia') ||
+                ['sydney','melbourne','brisbane','perth','adelaide'].some(c => placeLower.includes(c))) {
+                log(`⚠️ API fallback used for "${birthPlace}" → Australia`, 'error');
+                return { lat: -25.2744, lng: 133.7751, jhdOffset: -10.0, source: 'fallback', accuracy: 'medium' };
+            }
+
+            // Worst-case: no regional match — use 0,0 but preserve place name in JHD for manual correction
+            log(`⚠️ No regional match for "${birthPlace}" — coordinates unknown. Place name preserved in JHD for manual fix.`, 'error');
+            return { lat: 0.0, lng: 0.0, jhdOffset: 1.0, source: 'name-only', accuracy: 'low' };
+        }
+
+        // JHD generation
+        async function generateJHDContent(record) {
+            // Bug 1 fix: JHD birth time is decimal hours (h + m/60 + s/3600)
+            // e.g. 23h 27m 0s → 23.450000, NOT the string "23.27"
+            const birthHour   = parseInt(record.Birth_Hour, 10)   || 0;
+            const birthMinute = parseInt(record.Birth_Minute, 10) || 0;
+            const birthSecond = parseFloat(record.Birth_Second)   || 0;
+            const birthTime   = (birthHour + birthMinute / 60 + birthSecond / 3600).toFixed(10);
+            
+            try {
+                const birthPlace = `${record.Birth_City}, ${record.Birth_Country}`;
+                const locationData = await getLocationDataWithIntelligence(birthPlace, processingIndex);
+                
+                const lat = locationData.lat;
+                const lng = locationData.lng;
+                const jhdTimezone = locationData.jhdOffset;
+                
+                // Bug 2 fix: JHD stores East as negative, West as positive
+                // i.e. jhdLongitude = -(standard_longitude)
+                // East: standard +82.01 → JHD -82.01 ✓
+                // West: standard -74.00 → JHD +74.00 ✓
+                const jhdLongitude = -lng;
+                const jhdLatitude = lat;
+                
+                record.dataSource = locationData.source;
+                record.dataAccuracy = locationData.accuracy;
+                
+                // Bug 4 fix: fields 9 & 10 were hardcoded as India's -5.5 for ALL locations.
+                // Use the actual computed JHD timezone offset for both fields.
+                const tzStr = jhdTimezone.toFixed(6);
+                return `${record.Birth_Month} ${record.Birth_Day} ${record.Birth_Year} ${birthTime} ${tzStr} ${jhdLongitude.toFixed(6)} ${jhdLatitude.toFixed(6)} 0.000000 ${tzStr} ${tzStr} 0 105 ${record.Birth_City} ${record.Birth_Country} 1 1013.250000 20.000000 0`;
+                
+            } catch (error) {
+                log(`❌ Critical failure for ${record.Birth_City}: ${error.message}`, 'error');
+                throw error;
+            }
+        }
+
+        // Generate filename
+        function generateFilename(record, index) {
+            const prefix = document.getElementById('filePrefix').value.trim();
+            const style = document.getElementById('namingStyle').value;
+            
+            let baseName = '';
+            
+            if (style === 'name_only') {
+                baseName = record.Name;
+            } else if (style === 'name_date') {
+                baseName = `${record.Name}_${record.Birth_Year}-${String(record.Birth_Month).padStart(2, '0')}-${String(record.Birth_Day).padStart(2, '0')}`;
+            } else if (style === 'sequential') {
+                baseName = `Chart_${String(index + 1).padStart(3, '0')}`;
+            }
+            
+            baseName = baseName.replace(/[^a-zA-Z0-9_-]/g, '_');
+            
+            return (prefix ? prefix + baseName : baseName) + '.jhd';
+        }
+
+        // Test API connectivity — probes each source individually so user knows what's available
+        async function testAPIConnectivity() {
+            log('🔍 Testing location sources...', 'info');
+            let workingCount = 0;
+
+            const probes = [
+                { name: 'Nominatim', fn: () => searchNominatim('London, UK') },
+                { name: 'Photon',    fn: () => searchPhoton('London, UK') },
+                { name: 'GeoNames',  fn: () => searchGeoNames('London, UK') }
+            ];
+
+            for (const probe of probes) {
+                try {
+                    const result = await probe.fn();
+                    if (result && result.length > 0) {
+                        log(`✅ ${probe.name} OK`, 'success');
+                        workingCount++;
+                    }
+                } catch (e) {
+                    log(`⚠️ ${probe.name} unavailable: ${e.message}`, 'error');
+                }
+            }
+
+            if (workingCount === 0) {
+                return { status: 'failed' };
+            }
+            log(`🌐 ${workingCount}/3 location sources active`, 'success');
+            return { status: 'working' };
+        }
+
+        // Start processing
+        async function startProcessing() {
+            if (currentData.length === 0) {
+                log('No data to process', 'error');
+                return;
+            }
+
+            const apiStatus = await testAPIConnectivity();
+            
+            if (apiStatus.status === 'failed') {
+                const userChoice = confirm(
+                    `⚠️ LOCATION API IS UNAVAILABLE\n\n` +
+                    `The location service is not working. This means:\n` +
+                    `• Coordinates will use regional fallbacks\n` +
+                    `• Timezones may be approximated\n` +
+                    `• Results may be less accurate\n\n` +
+                    `Proceed with fallback coordinates?`
+                );
+                
+                if (!userChoice) {
+                    log('❌ Processing cancelled by user due to API unavailability', 'error');
+                    return;
+                }
+            }
+
+            processedCount = 0;
+            processingIndex = 0;
+            isPaused = false;
+            isStopped = false;
+            generatedFiles = [];
+            apiFailureCount = 0;
+            consecutiveFailures = 0;
+            
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('pauseBtn').disabled = false;
+            document.getElementById('downloadBtn').disabled = true;
+            document.getElementById('progressContainer').style.display = 'block';
+            
+            log(`🚀 Starting to process ${totalCount} records...`, 'info');
+            processNextRecord();
+        }
+
+        // Process next record
+        async function processNextRecord() {
+            if (isStopped || isPaused || processingIndex >= currentData.length) {
+                if (processingIndex >= currentData.length) {
+                    completeProcessing();
+                }
+                return;
+            }
+            
+            const record = currentData[processingIndex];
+            
+            try {
+                log(`⚡ Processing: ${record.Name} (${processingIndex + 1}/${totalCount})`, 'info');
+                
+                if (processingIndex % 10 === 0 && processingIndex > 0) {
+                    const successRate = ((processingIndex - apiFailureCount) / processingIndex * 100).toFixed(1);
+                    log(`📊 Progress: ${processingIndex}/${totalCount} | API Success: ${successRate}%`, 'info');
+                }
+                
+                const jhdContent = await generateJHDContent(record);
+                const filename = generateFilename(record, processingIndex);
+                
+                generatedFiles.push({
+                    filename: filename,
+                    content: jhdContent,
+                    dataSource: record.dataSource || 'unknown',
+                    dataAccuracy: record.dataAccuracy || 'unknown',
+                    cityName: record.Birth_City,
+                    countryName: record.Birth_Country
+                });
+                
+                processedCount++;
+                processingIndex++;
+                updateProgress();
+                
+                const accuracyIcon = record.dataAccuracy === 'high' ? '🎯' : '📍';
+                log(`${accuracyIcon} Generated: ${filename}`, 'success');
+                
+                const nextDelay = Math.max(adaptiveDelay, 500); // Bug 8 fix: floor 500ms, not 2000ms
+                setTimeout(() => {
+                    processNextRecord();
+                }, nextDelay);
+                
+            } catch (error) {
+                log(`❌ Error processing ${record.Name}: ${error.message}`, 'error');
+                
+                // Bug 9 fix: auto-skip errored records instead of blocking with confirm()
+                // This allows unattended bulk runs to complete without manual intervention.
+                processingIndex++;
+                setTimeout(() => {
+                    processNextRecord();
+                }, 3000);
+            }
+        }
+
+        // Update progress
+        function updateProgress() {
+            const percentage = (processingIndex / totalCount) * 100;
+            document.getElementById('progressFill').style.width = percentage + '%';
+            document.getElementById('progressText').textContent = `${processingIndex}/${totalCount} processed (${percentage.toFixed(1)}%)`;
+        }
+
+        // Complete processing
+        function completeProcessing() {
+            const apiCount = generatedFiles.filter(f => f.dataSource === 'api').length;
+            const fallbackCount = generatedFiles.filter(f => f.dataSource === 'fallback').length;
+            const nameOnlyCount = generatedFiles.filter(f => f.dataSource === 'name-only').length;
+            
+            log(`🎉 Processing complete! Generated ${processedCount} JHD files`, 'success');
+            log(`📊 Quality: ${apiCount} live API, ${fallbackCount} regional fallbacks, ${nameOnlyCount} name-only (coords unknown)`, 'info');
+            
+            const overallAccuracy = processedCount > 0 ? ((apiCount / processedCount) * 100).toFixed(1) : '0.0';
+            log(`📈 Accuracy Rate: ${overallAccuracy}%`, overallAccuracy >= 80 ? 'success' : 'error');
+            
+            document.getElementById('downloadBtn').disabled = false;
+            resetControls();
+        }
+
+        // Control functions
+        function pauseProcessing() {
+            isPaused = true;
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('resumeBtn').disabled = false;
+            log('⏸️ Processing paused', 'info');
+        }
+
+        function resumeProcessing() {
+            isPaused = false;
+            document.getElementById('pauseBtn').disabled = false;
+            document.getElementById('resumeBtn').disabled = true;
+            log('▶️ Processing resumed', 'info');
+            processNextRecord();
+        }
+
+        function resetProcessing() {
+            isStopped = true;
+            resetControls();
+            document.getElementById('progressContainer').style.display = 'none';
+            log('⏹️ Processing reset', 'info');
+        }
+
+        function resetControls() {
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('resumeBtn').disabled = true;
+        }
+
+        // Download ZIP
+        async function downloadZip() {
+            if (generatedFiles.length === 0) {
+                log('No files to download', 'error');
+                return;
+            }
+            
+            log(`📦 Creating ZIP with ${generatedFiles.length} files...`, 'info');
+            
+            try {
+                const zip = new JSZip();
+                
+                generatedFiles.forEach(file => {
+                    zip.file(file.filename, file.content);
+                });
+                
+                const zipBlob = await zip.generateAsync({type: 'blob'});
+                const currentDate = new Date().toISOString().slice(0, 10);
+                const zipFilename = `JHD_Files_${currentDate}_${generatedFiles.length}files.zip`;
+                
+                downloadFile(zipBlob, zipFilename, 'application/zip');
+                
+                log(`✅ ZIP downloaded: ${zipFilename}`, 'success');
+                log(`📁 Contains ${generatedFiles.length} JHD files`, 'success');
+                
+            } catch (error) {
+                log(`❌ Error creating ZIP: ${error.message}`, 'error');
+            }
+        }
+
+        // Download file helper
+        function downloadFile(content, fileName, mimeType = 'text/plain') {
+            const blob = new Blob([content], { type: mimeType });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+
+        // Logging
+        function log(message, type = 'info') {
+            const logContainer = document.getElementById('logContainer');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry log-${type}`;
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        // Initialize
+        log('🌟 JHD Generator ready! Enter data or upload file to start.', 'success');
+    </script>
+</body>
+</html>

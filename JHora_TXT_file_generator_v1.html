@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>JHora Research File Generator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background-color: #eef2f3; color: #333; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+        textarea { width: 100%; height: 250px; margin: 20px 0; padding: 15px; border: 1px solid #bdc3c7; border-radius: 6px; font-family: monospace; box-sizing: border-box; }
+        button { background-color: #3498db; color: white; border: none; padding: 12px 25px; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; width: 100%; }
+        button:hover { background-color: #2980b9; }
+        .status { margin-top: 15px; font-weight: bold; color: #27ae60; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>JHora Research Tool</h2>
+    <p>1. Paste your CSV below (Header must be <b>Name,Content</b>).<br>
+       2. The tool will package each row into a <b>.txt</b> file inside a ZIP.</p>
+    
+    <textarea id="csvInput" placeholder="Name,Content"></textarea>
+    
+    <button onclick="processFiles()">Generate ZIP Archive</button>
+    <div id="status" class="status"></div>
+</div>
+
+<script>
+    function parseCSV(text) {
+        // Simple but robust regex to handle quoted fields with commas/newlines
+        const regex = /(".*?"|[^",\s]+)(?=\s*,|\s*$)/g;
+        const rows = text.split(/\r?\n/);
+        return rows.map(row => {
+            const matches = row.match(/(".*?"|[^",\s]+|(?<=,)(?=,)|(?<=^)(?=,)|(?<=,)(?=$))/g);
+            return matches ? matches.map(m => m.replace(/^"|"$/g, '').replace(/""/g, '"')) : [];
+        });
+    }
+
+    async function processFiles() {
+        const input = document.getElementById('csvInput').value.trim();
+        if (!input) return;
+
+        const data = parseCSV(input);
+        const headers = data[0];
+        const nameIdx = headers.findIndex(h => h.toLowerCase().trim() === 'name');
+        const contentIdx = headers.findIndex(h => h.toLowerCase().trim() === 'content');
+
+        if (nameIdx === -1 || contentIdx === -1) {
+            alert("Error: CSV must have 'Name' and 'Content' columns.");
+            return;
+        }
+
+        const zip = new JSZip();
+        let count = 0;
+
+        for (let i = 1; i < data.length; i++) {
+            const row = data[i];
+            if (row[nameIdx] && row[contentIdx]) {
+                const filename = row[nameIdx].trim() + ".txt";
+                const body = row[contentIdx].trim();
+                zip.file(filename, body);
+                count++;
+            }
+        }
+
+        if (count === 0) { alert("No valid data found."); return; }
+
+        const content = await zip.generateAsync({type: "blob"});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(content);
+        link.download = "Prashna_Research_Notes.zip";
+        link.click();
+        
+        document.getElementById('status').innerText = "Successfully generated " + count + " files in ZIP!";
+    }
+</script>
+</body>
+</html>

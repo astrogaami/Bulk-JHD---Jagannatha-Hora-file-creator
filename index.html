@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JHD Bulk Generator</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tz-lookup@6.1.25/tz.js"></script>
     <style>
         * { 
             margin: 0; 
@@ -399,7 +400,7 @@
                             <li>Use 24-hour format: 14 for 2 PM, not 2</li>
                             <li>No quotes needed: Cities with spaces work fine</li>
                             <li>Test first: Try 2-3 records before bulk processing</li>
-                            <li>Wait for API: Better accuracy than fallbacks</li>
+                            <li>Check _check_report.csv in the ZIP: matched place and UTC offset for every chart</li>
                         </ul>
                     </div>
                     
@@ -419,8 +420,8 @@
                         <ul class="help-list">
                             <li>Batch size: Any size supported; larger batches just take longer</li>
                             <li>Peak hours: API sources work best during off-peak hours</li>
-                            <li>Re-process fallbacks: Retry failed records later</li>
-                            <li>Quality check: Review accuracy report after completion</li>
+                            <li>Failed rows: no file is made; correct the row and run it again</li>
+                            <li>Births before 1955 in Bombay or Calcutta: verify the time zone in JHora</li>
                         </ul>
                     </div>
                 </div>
@@ -456,6 +457,9 @@
         let isStopped = false;
         let processingIndex = 0;
         let generatedFiles = [];
+        let failedRecords = [];
+        let runId = 0;
+        let busy = false;
         let apiFailureCount = 0;
         let consecutiveFailures = 0;
         let adaptiveDelay = 1500; // Bug 8 fix: start lower; floor also lowered to 500ms
@@ -630,15 +634,13 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
         // ─── Multi-source location cascade (no API key required) ─────────────────
         // Source 1: Nominatim (OpenStreetMap)
         // Source 2: Photon by Komoot (OSM-backed, no key)
-        // Source 3: GeoNames web services (username=demo, public endpoint)
         // If all fail → throw so caller can use intelligent fallback
 
         async function searchLocationAPI(query) {
             // Try each source in order; return on first success
             const sources = [
                 () => searchNominatim(query),
-                () => searchPhoton(query),
-                () => searchGeoNames(query)
+                () => searchPhoton(query)
             ];
 
             let lastError = null;
@@ -713,104 +715,73 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             return [best];
         }
 
-        async function searchGeoNames(query) {
-            // GeoNames free public API (username=demo has low quota but works as last resort)
-            const parts = query.split(',').map(s => s.trim());
-            const city = encodeURIComponent(parts[0]);
-            const country = parts[1] ? `&country=${encodeURIComponent(parts[1])}` : '';
-            const url = `https://secure.geonames.org/searchJSON?q=${city}${country}&maxRows=5&username=demo&type=json`;
-            const response = await fetch(url);
-            if (!response.ok) throw new Error(`GeoNames HTTP ${response.status}`);
-            const data = await response.json();
-            if (!data || !data.geonames || data.geonames.length === 0) throw new Error('GeoNames: no results');
-
-            const candidates = data.geonames.map(g => ({
-                name: [g.name, g.adminName1, g.countryName].filter(Boolean).join(', '),
-                lat: parseFloat(g.lat),
-                lng: parseFloat(g.lng),
-                country: g.countryName || '',
-                countryCode: g.countryCode || ''
-            }));
-            const best = pickBestMatch(candidates, query);
-            log(`📍 GeoNames → ${best.name.split(',').slice(0,2).join(',')}`, 'info');
-            return [best];
+        // ─── Time zone: IANA zone from coordinates + that zone's history on the birth date ───
+        function zoneOffsetSec(zone, utcMs) {
+            const f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', era: 'short',
+                year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+            const p = {};
+            f.formatToParts(new Date(utcMs)).forEach(x => p[x.type] = x.value);
+            const wall = new Date(0);
+            wall.setUTCFullYear(+p.year, p.month - 1, +p.day);
+            wall.setUTCHours(+p.hour, +p.minute, +p.second, 0);
+            return Math.round((wall.getTime() - utcMs) / 1000);
         }
 
-        async function getTimezoneInfo(lat, lng) {
-            // Bug 3 fix: removed dead initial standardOffset assignment;
-            // expanded regional coverage so non-India/China/USEast locations
-            // get correct UTC offset instead of falling back to double-negated longitude estimate.
-            // JHD convention: convertToJHDTimezone takes the UTC offset (positive=East)
-            // and returns JHD value (negative=East, matching the sample file).
-            var standardOffset = null;
-
-            // ── Asia ──────────────────────────────────────────────────────
-            if (lat >= 6 && lat <= 37 && lng >= 68 && lng <= 97) {
-                standardOffset = 5.5;   // India (IST UTC+5:30)
-            } else if (lat >= 18 && lat <= 55 && lng >= 73 && lng <= 135) {
-                standardOffset = 8;     // China/Singapore/HK (CST UTC+8)
-            } else if (lat >= 24 && lat <= 49 && lng >= 129 && lng <= 146) {
-                standardOffset = 9;     // Japan/Korea (JST UTC+9)
-            } else if (lat >= -10 && lat <= 30 && lng >= 42 && lng <= 65) {
-                standardOffset = 3.5;   // Iran/Gulf area (rough)
-            } else if (lat >= 12 && lat <= 42 && lng >= 35 && lng <= 60) {
-                standardOffset = 3;     // Arabia/East Africa (UTC+3)
-            } else if (lat >= -50 && lat <= 10 && lng >= 110 && lng <= 155) {
-                standardOffset = 10;    // Australia East (AEST UTC+10)
-            } else if (lat >= -40 && lat <= -10 && lng >= 113 && lng <= 130) {
-                standardOffset = 9.5;   // Australia Central (ACST UTC+9:30)
-            // ── Europe ────────────────────────────────────────────────────
-            } else if (lat >= 36 && lat <= 71 && lng >= -10 && lng <= 2) {
-                standardOffset = 0;     // UK/Portugal/Iceland (UTC+0)
-            } else if (lat >= 36 && lat <= 71 && lng >= 2 && lng <= 25) {
-                standardOffset = 1;     // Central Europe (CET UTC+1)
-            } else if (lat >= 36 && lat <= 71 && lng >= 25 && lng <= 45) {
-                standardOffset = 2;     // Eastern Europe/Israel (EET UTC+2)
-            // ── Americas ──────────────────────────────────────────────────
-            } else if (lat >= 24 && lat <= 49 && lng >= -84 && lng <= -66) {
-                standardOffset = -5;    // USA East (EST UTC-5)
-            } else if (lat >= 24 && lat <= 49 && lng >= -100 && lng <= -84) {
-                standardOffset = -6;    // USA Central (CST UTC-6)
-            } else if (lat >= 24 && lat <= 49 && lng >= -117 && lng <= -100) {
-                standardOffset = -7;    // USA Mountain (MST UTC-7)
-            } else if (lat >= 24 && lat <= 60 && lng >= -130 && lng <= -117) {
-                standardOffset = -8;    // USA West (PST UTC-8)
-            } else if (lat >= -55 && lat <= 5 && lng >= -74 && lng <= -35) {
-                standardOffset = -3;    // Brazil (BRT UTC-3)
-            } else if (lat >= -55 && lat <= 5 && lng >= -82 && lng <= -74) {
-                standardOffset = -4;    // Colombia/Venezuela (UTC-4)
-            // ── Africa ────────────────────────────────────────────────────
-            } else if (lat >= -35 && lat <= 38 && lng >= -20 && lng <= 42) {
-                standardOffset = 1;     // West/Central Africa (WAT UTC+1)
+        // Returns UTC offset in seconds (east positive) for a local clock time
+        function resolveOffset(lat, lng, b) {
+            const zone = tzlookup(lat, lng);
+            const d = new Date(0);
+            d.setUTCFullYear(b.year, b.month - 1, b.day);
+            d.setUTCHours(b.hour, b.minute, Math.floor(b.second), 0);
+            const wall = d.getTime();
+            const near = [-86400000, 86400000].map(x => zoneOffsetSec(zone, wall + x));
+            const valid = [...new Set(near)].filter(o => zoneOffsetSec(zone, wall - o * 1000) === o);
+            const offset = valid.length ? valid[0] : near[0];
+            let note = '';
+            if (valid.length > 1) note = 'clock time occurred twice (DST end) - verify';
+            if (!valid.length) note = 'clock time did not exist (DST start) - verify';
+            // Before standard time (odd offsets such as +5:53:20) use the birthplace's own Local Mean Time
+            if (b.year < 1906 && offset % 900 !== 0) {
+                return { offsetSec: Math.round(lng * 240), zone, note: 'LMT from longitude' };
             }
-
-            // Fallback: derive from longitude if no regional match
-            if (standardOffset === null) {
-                standardOffset = Math.round((lng / 15) * 2) / 2; // nearest 0.5h
-            }
-
-            var finalJhdOffset = convertToJHDTimezone(standardOffset);
-            return { jhdOffset: finalJhdOffset };
+            return { offsetSec: offset, zone, note };
         }
 
-        function convertToJHDTimezone(utcOffsetHours) {
-            if (utcOffsetHours >= 0) {
-                if (utcOffsetHours === 0) return -1.0;
-                else if (utcOffsetHours === 3) return -5.0;
-                else if (utcOffsetHours === 5.5) return -5.3;
-                else return -utcOffsetHours;
-            } else {
-                return Math.abs(utcOffsetHours);
-            }
+        // JHora H.MMSS / D.MMSS: 23:27:00 -> 23.270000, 82°00'36" -> 82.006000
+        function toHMS(value) {
+            const total = Math.round(Math.abs(value) * 3600);
+            const h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), sec = total % 60;
+            return (value < 0 && total ? '-' : '') + (h + m / 100 + sec / 6000).toFixed(6);
         }
 
-        function getJHDTimezoneOffset(lat, lng) {
-            var basicOffset = lng / 15;
-            var roundedOffset = Math.round(basicOffset * 2) / 2;
-            var fullHourOffset = Math.round(basicOffset);
-            var useFullHour = Math.abs(basicOffset - fullHourOffset) <= 0.4;
-            var finalOffset = useFullHour ? fullHourOffset : roundedOffset;
-            return -finalOffset;
+        function readBirth(record) {
+            const num = (key, min, max) => {
+                const raw = String(record[key] ?? '').trim();
+                const v = Number(raw);
+                if (raw === '' || !isFinite(v) || v < min || v > max || (key !== 'Birth_Second' && !Number.isInteger(v))) {
+                    throw new Error(`invalid ${key} "${raw}"`);
+                }
+                return v;
+            };
+            const b = {
+                year: num('Birth_Year', 1, 2999), month: num('Birth_Month', 1, 12), day: num('Birth_Day', 1, 31),
+                hour: num('Birth_Hour', 0, 23), minute: num('Birth_Minute', 0, 59), second: num('Birth_Second', 0, 59.999)
+            };
+            const d = new Date(0);
+            d.setUTCFullYear(b.year, b.month - 1, b.day);
+            if (d.getUTCDate() !== b.day) throw new Error('date does not exist');
+            if (!record.Birth_City || !record.Birth_Country) throw new Error('city or country missing');
+            return b;
+        }
+
+        function buildJHD(b, lat, lng, offsetSec, city, country) {
+            const word = t => t.trim().replace(/\s+/g, '^');          // JHora's space marker
+            const time = toHMS(b.hour + b.minute / 60 + b.second / 3600);
+            const tzDecimal = (-offsetSec / 3600).toFixed(6);         // fields 9-10: decimal hours, east negative
+            return [b.month, b.day, b.year, time,
+                toHMS(-offsetSec / 3600), toHMS(-lng), toHMS(lat), '0.000000',
+                tzDecimal, tzDecimal, 0, /^(india|bharat)$/i.test(country.trim()) ? 105 : 0,
+                word(city), word(country), 1, '1013.250000', '20.000000', 0].join('\r\n') + '\r\n';
         }
 
         async function getLocationDataWithIntelligence(birthPlace, recordIndex) {
@@ -831,17 +802,13 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
                     
                     if (locations && locations.length > 0) {
                         const location = locations[0];
-                        const timezoneInfo = await getTimezoneInfo(location.lat, location.lng);
-                        
                         consecutiveFailures = 0;
                         adaptiveDelay = Math.max(adaptiveDelay * 0.9, 500);
                         
                         return {
                             lat: location.lat,
                             lng: location.lng,
-                            jhdOffset: timezoneInfo.jhdOffset,
-                            source: 'api',
-                            accuracy: 'high'
+                            name: location.name
                         };
                     } else {
                         throw new Error('No results returned');
@@ -858,97 +825,23 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
                 }
             }
             
-            // All sources failed — use intelligent regional fallback
-            log(`⚠️ All location sources failed for "${birthPlace}" — using regional/name fallback`, 'error');
-            const fallback = getIntelligentFallback(birthPlace);
-            return fallback; // source and accuracy already set inside getIntelligentFallback
-        }
-
-        function getIntelligentFallback(birthPlace) {
-            // Bug 10 fix: expanded regional fallbacks — previous default was always
-            // Amalapuram, India for ALL non-India/US locations (Europe, Japan, etc.)
-            const placeLower = birthPlace.toLowerCase();
-
-            // India
-            if (placeLower.includes('india') ||
-                ['mumbai','delhi','bangalore','bengaluru','chennai','kolkata','hyderabad','amalapuram','pune','ahmedabad'].some(c => placeLower.includes(c))) {
-                log(`⚠️ API fallback used for "${birthPlace}" → India centre`, 'error');
-                return { lat: 20.5937, lng: 78.9629, jhdOffset: -5.3, source: 'fallback', accuracy: 'medium' };
-            }
-            // USA / Canada
-            if (placeLower.includes('usa') || placeLower.includes('united states') || placeLower.includes('canada') ||
-                ['new york','los angeles','chicago','houston','toronto','vancouver'].some(c => placeLower.includes(c))) {
-                log(`⚠️ API fallback used for "${birthPlace}" → USA centre`, 'error');
-                return { lat: 39.8283, lng: -98.5795, jhdOffset: 6.0, source: 'fallback', accuracy: 'medium' };
-            }
-            // UK / Ireland
-            if (placeLower.includes('uk') || placeLower.includes('united kingdom') || placeLower.includes('england') ||
-                placeLower.includes('britain') || placeLower.includes('ireland') ||
-                ['london','manchester','birmingham','glasgow','dublin'].some(c => placeLower.includes(c))) {
-                log(`⚠️ API fallback used for "${birthPlace}" → UK centre`, 'error');
-                return { lat: 52.3555, lng: -1.1743, jhdOffset: 1.0, source: 'fallback', accuracy: 'medium' };
-            }
-            // Germany / Central Europe
-            if (placeLower.includes('germany') || placeLower.includes('france') || placeLower.includes('netherlands') ||
-                placeLower.includes('italy') || placeLower.includes('spain') || placeLower.includes('europe') ||
-                ['berlin','paris','rome','madrid','amsterdam','vienna'].some(c => placeLower.includes(c))) {
-                log(`⚠️ API fallback used for "${birthPlace}" → Central Europe`, 'error');
-                return { lat: 50.1109, lng: 8.6821, jhdOffset: -1.0, source: 'fallback', accuracy: 'medium' };
-            }
-            // China / East Asia
-            if (placeLower.includes('china') || placeLower.includes('japan') || placeLower.includes('korea') ||
-                ['beijing','shanghai','tokyo','osaka','seoul'].some(c => placeLower.includes(c))) {
-                log(`⚠️ API fallback used for "${birthPlace}" → East Asia`, 'error');
-                return { lat: 35.6762, lng: 139.6503, jhdOffset: -9.0, source: 'fallback', accuracy: 'medium' };
-            }
-            // Australia
-            if (placeLower.includes('australia') ||
-                ['sydney','melbourne','brisbane','perth','adelaide'].some(c => placeLower.includes(c))) {
-                log(`⚠️ API fallback used for "${birthPlace}" → Australia`, 'error');
-                return { lat: -25.2744, lng: 133.7751, jhdOffset: -10.0, source: 'fallback', accuracy: 'medium' };
-            }
-
-            // Worst-case: no regional match — use 0,0 but preserve place name in JHD for manual correction
-            log(`⚠️ No regional match for "${birthPlace}" — coordinates unknown. Place name preserved in JHD for manual fix.`, 'error');
-            return { lat: 0.0, lng: 0.0, jhdOffset: 1.0, source: 'name-only', accuracy: 'low' };
+            // No guessed coordinates: the record is reported as failed
+            throw new Error(`place not found: "${birthPlace}"`);
         }
 
         // JHD generation
         async function generateJHDContent(record) {
-            // Bug 1 fix: JHD birth time is decimal hours (h + m/60 + s/3600)
-            // e.g. 23h 27m 0s → 23.450000, NOT the string "23.27"
-            const birthHour   = parseInt(record.Birth_Hour, 10)   || 0;
-            const birthMinute = parseInt(record.Birth_Minute, 10) || 0;
-            const birthSecond = parseFloat(record.Birth_Second)   || 0;
-            const birthTime   = (birthHour + birthMinute / 60 + birthSecond / 3600).toFixed(10);
-            
-            try {
-                const birthPlace = `${record.Birth_City}, ${record.Birth_Country}`;
-                const locationData = await getLocationDataWithIntelligence(birthPlace, processingIndex);
-                
-                const lat = locationData.lat;
-                const lng = locationData.lng;
-                const jhdTimezone = locationData.jhdOffset;
-                
-                // Bug 2 fix: JHD stores East as negative, West as positive
-                // i.e. jhdLongitude = -(standard_longitude)
-                // East: standard +82.01 → JHD -82.01 ✓
-                // West: standard -74.00 → JHD +74.00 ✓
-                const jhdLongitude = -lng;
-                const jhdLatitude = lat;
-                
-                record.dataSource = locationData.source;
-                record.dataAccuracy = locationData.accuracy;
-                
-                // Bug 4 fix: fields 9 & 10 were hardcoded as India's -5.5 for ALL locations.
-                // Use the actual computed JHD timezone offset for both fields.
-                const tzStr = jhdTimezone.toFixed(6);
-                return `${record.Birth_Month} ${record.Birth_Day} ${record.Birth_Year} ${birthTime} ${tzStr} ${jhdLongitude.toFixed(6)} ${jhdLatitude.toFixed(6)} 0.000000 ${tzStr} ${tzStr} 0 105 ${record.Birth_City} ${record.Birth_Country} 1 1013.250000 20.000000 0`;
-                
-            } catch (error) {
-                log(`❌ Critical failure for ${record.Birth_City}: ${error.message}`, 'error');
-                throw error;
-            }
+            const b = readBirth(record);
+            const loc = await getLocationDataWithIntelligence(`${record.Birth_City}, ${record.Birth_Country}`, processingIndex);
+            const tz = resolveOffset(loc.lat, loc.lng, b);
+            const abs = Math.abs(tz.offsetSec);
+            record.matched = {
+                place: loc.name, lat: loc.lat.toFixed(4), lng: loc.lng.toFixed(4), zone: tz.zone,
+                offset: (tz.offsetSec < 0 ? '-' : '+') + [abs / 3600, abs % 3600 / 60, abs % 60]
+                    .map(x => String(Math.floor(x)).padStart(2, '0')).join(':'),
+                note: tz.note
+            };
+            return buildJHD(b, loc.lat, loc.lng, tz.offsetSec, record.Birth_City, record.Birth_Country);
         }
 
         // Generate filename
@@ -966,9 +859,13 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
                 baseName = `Chart_${String(index + 1).padStart(3, '0')}`;
             }
             
-            baseName = baseName.replace(/[^a-zA-Z0-9_-]/g, '_');
+            baseName = baseName.replace(/[^\p{L}\p{M}\p{N}_-]/gu, '_');
             
-            return (prefix ? prefix + baseName : baseName) + '.jhd';
+            const stem = prefix + baseName;
+            const taken = new Set(generatedFiles.map(f => f.filename.toLowerCase()));
+            let name = `${stem}.jhd`;
+            for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem}_${n}.jhd`;
+            return name;
         }
 
         // Test API connectivity — probes each source individually so user knows what's available
@@ -978,8 +875,7 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
 
             const probes = [
                 { name: 'Nominatim', fn: () => searchNominatim('London, UK') },
-                { name: 'Photon',    fn: () => searchPhoton('London, UK') },
-                { name: 'GeoNames',  fn: () => searchGeoNames('London, UK') }
+                { name: 'Photon',    fn: () => searchPhoton('London, UK') }
             ];
 
             for (const probe of probes) {
@@ -997,7 +893,7 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             if (workingCount === 0) {
                 return { status: 'failed' };
             }
-            log(`🌐 ${workingCount}/3 location sources active`, 'success');
+            log(`🌐 ${workingCount}/2 location sources active`, 'success');
             return { status: 'working' };
         }
 
@@ -1011,19 +907,12 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             const apiStatus = await testAPIConnectivity();
             
             if (apiStatus.status === 'failed') {
-                const userChoice = confirm(
-                    `⚠️ LOCATION API IS UNAVAILABLE\n\n` +
-                    `The location service is not working. This means:\n` +
-                    `• Coordinates will use regional fallbacks\n` +
-                    `• Timezones may be approximated\n` +
-                    `• Results may be less accurate\n\n` +
-                    `Proceed with fallback coordinates?`
-                );
-                
-                if (!userChoice) {
-                    log('❌ Processing cancelled by user due to API unavailability', 'error');
-                    return;
-                }
+                log('❌ Location services unreachable. Nothing was generated; try again later.', 'error');
+                return;
+            }
+            if (typeof tzlookup !== 'function') {
+                log('❌ Time zone library did not load. Check the connection and reload.', 'error');
+                return;
             }
 
             processedCount = 0;
@@ -1033,6 +922,8 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             generatedFiles = [];
             apiFailureCount = 0;
             consecutiveFailures = 0;
+            failedRecords = [];
+            runId++;
             
             document.getElementById('startBtn').disabled = true;
             document.getElementById('pauseBtn').disabled = false;
@@ -1040,11 +931,12 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             document.getElementById('progressContainer').style.display = 'block';
             
             log(`🚀 Starting to process ${totalCount} records...`, 'info');
-            processNextRecord();
+            processNextRecord(runId);
         }
 
         // Process next record
-        async function processNextRecord() {
+        async function processNextRecord(run) {
+            if (run !== runId || busy) return;   // one processing chain at a time
             if (isStopped || isPaused || processingIndex >= currentData.length) {
                 if (processingIndex >= currentData.length) {
                     completeProcessing();
@@ -1053,6 +945,7 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             }
             
             const record = currentData[processingIndex];
+            busy = true;
             
             try {
                 log(`⚡ Processing: ${record.Name} (${processingIndex + 1}/${totalCount})`, 'info');
@@ -1063,38 +956,37 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
                 }
                 
                 const jhdContent = await generateJHDContent(record);
+                if (run !== runId) { busy = false; return; }
                 const filename = generateFilename(record, processingIndex);
                 
                 generatedFiles.push({
                     filename: filename,
                     content: jhdContent,
-                    dataSource: record.dataSource || 'unknown',
-                    dataAccuracy: record.dataAccuracy || 'unknown',
-                    cityName: record.Birth_City,
-                    countryName: record.Birth_Country
+                    name: record.Name,
+                    matched: record.matched
                 });
                 
                 processedCount++;
                 processingIndex++;
                 updateProgress();
                 
-                const accuracyIcon = record.dataAccuracy === 'high' ? '🎯' : '📍';
-                log(`${accuracyIcon} Generated: ${filename}`, 'success');
+                log(`🎯 ${filename} → ${record.matched.place} | UTC${record.matched.offset} ${record.matched.note}`, record.matched.note ? 'error' : 'success');
                 
-                const nextDelay = Math.max(adaptiveDelay, 500); // Bug 8 fix: floor 500ms, not 2000ms
-                setTimeout(() => {
-                    processNextRecord();
-                }, nextDelay);
+                const nextDelay = Math.max(adaptiveDelay, 1100); // Nominatim allows 1 request/second
+                busy = false;
+                setTimeout(() => processNextRecord(run), nextDelay);
                 
             } catch (error) {
                 log(`❌ Error processing ${record.Name}: ${error.message}`, 'error');
                 
                 // Bug 9 fix: auto-skip errored records instead of blocking with confirm()
                 // This allows unattended bulk runs to complete without manual intervention.
+                busy = false;
+                if (run !== runId) return;
+                failedRecords.push({ name: record.Name, reason: error.message });
                 processingIndex++;
-                setTimeout(() => {
-                    processNextRecord();
-                }, 3000);
+                updateProgress();
+                setTimeout(() => processNextRecord(run), 3000);
             }
         }
 
@@ -1107,15 +999,9 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
 
         // Complete processing
         function completeProcessing() {
-            const apiCount = generatedFiles.filter(f => f.dataSource === 'api').length;
-            const fallbackCount = generatedFiles.filter(f => f.dataSource === 'fallback').length;
-            const nameOnlyCount = generatedFiles.filter(f => f.dataSource === 'name-only').length;
-            
-            log(`🎉 Processing complete! Generated ${processedCount} JHD files`, 'success');
-            log(`📊 Quality: ${apiCount} live API, ${fallbackCount} regional fallbacks, ${nameOnlyCount} name-only (coords unknown)`, 'info');
-            
-            const overallAccuracy = processedCount > 0 ? ((apiCount / processedCount) * 100).toFixed(1) : '0.0';
-            log(`📈 Accuracy Rate: ${overallAccuracy}%`, overallAccuracy >= 80 ? 'success' : 'error');
+            runId++;
+            log(`🎉 Done. ${processedCount} JHD files generated, ${failedRecords.length} rows failed.`, failedRecords.length ? 'error' : 'success');
+            failedRecords.forEach(f => log(`   ✗ ${f.name}: ${f.reason}`, 'error'));
             
             document.getElementById('downloadBtn').disabled = false;
             resetControls();
@@ -1134,11 +1020,12 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
             document.getElementById('pauseBtn').disabled = false;
             document.getElementById('resumeBtn').disabled = true;
             log('▶️ Processing resumed', 'info');
-            processNextRecord();
+            processNextRecord(runId);
         }
 
         function resetProcessing() {
             isStopped = true;
+            runId++;
             resetControls();
             document.getElementById('progressContainer').style.display = 'none';
             log('⏹️ Processing reset', 'info');
@@ -1165,6 +1052,12 @@ Gandhi,1869,10,02,07,30,0,Porbandar,India`;
                 generatedFiles.forEach(file => {
                     zip.file(file.filename, file.content);
                 });
+                
+                const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                const rows = [['File', 'Name', 'Matched place', 'Latitude', 'Longitude', 'Zone', 'UTC offset', 'Note']]
+                    .concat(generatedFiles.map(f => [f.filename, f.name, f.matched.place, f.matched.lat, f.matched.lng, f.matched.zone, f.matched.offset, f.matched.note]))
+                    .concat(failedRecords.map(f => ['NOT GENERATED', f.name, '', '', '', '', '', f.reason]));
+                zip.file('_check_report.csv', '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n'));
                 
                 const zipBlob = await zip.generateAsync({type: 'blob'});
                 const currentDate = new Date().toISOString().slice(0, 10);

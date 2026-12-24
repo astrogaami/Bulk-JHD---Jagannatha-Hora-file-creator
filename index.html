@@ -7,446 +7,131 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tz-lookup@6.1.25/tz.js"></script>
     <style>
-        * { 
-            margin: 0; 
-            padding: 0; 
-            box-sizing: border-box; 
-        }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            background: #f8fafc;
-            color: #334155;
-            line-height: 1.6;
-            padding: 20px;
-        }
-        
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 8px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            overflow: hidden;
-        }
-        
-        .header {
-            background: #3b82f6;
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-        
-        .header h1 {
-            font-size: 1.5em;
-            font-weight: 600;
-        }
-        
-        .header p {
-            opacity: 0.9;
-            font-size: 0.9em;
-            margin-top: 5px;
-        }
-        
-        .section {
-            padding: 20px;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        
-        .section:last-child {
-            border-bottom: none;
-        }
-        
-        .section-title {
-            font-size: 1.1em;
-            font-weight: 600;
-            margin-bottom: 15px;
-            color: #1e293b;
-        }
-        
-        .form-group {
-            margin-bottom: 15px;
-        }
-        
-        .form-group label {
-            display: block;
-            margin-bottom: 5px;
-            font-weight: 500;
-            font-size: 0.9em;
-        }
-        
-        input, select, textarea {
-            width: 100%;
-            padding: 8px 12px;
-            border: 1px solid #d1d5db;
-            border-radius: 4px;
-            font-size: 14px;
-            background: white;
-        }
-        
-        input:focus, select:focus, textarea:focus {
-            outline: none;
-            border-color: #3b82f6;
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
-        }
-        
-        textarea {
-            font-family: 'Courier New', monospace;
-            resize: vertical;
-            min-height: 220px;
-            max-height: 600px;
-        }
-        
-        .btn {
-            background: #3b82f6;
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            margin-right: 8px;
-            margin-bottom: 8px;
-        }
-        
-        .btn:hover {
-            background: #2563eb;
-        }
-        
-        .btn-secondary {
-            background: #6b7280;
-        }
-        
-        .btn-secondary:hover {
-            background: #4b5563;
-        }
-        
-        .btn-success {
-            background: #059669;
-        }
-        
-        .btn-success:hover {
-            background: #047857;
-        }
-        
-        .format-hint {
-            background: #f0f9ff;
-            border: 1px solid #0ea5e9;
-            border-radius: 4px;
-            padding: 8px;
-            font-size: 12px;
-            font-family: 'Courier New', monospace;
-            margin-bottom: 10px;
-        }
-        
-        .mode-toggle {
-            display: flex;
-            gap: 20px;
-            margin-bottom: 15px;
-        }
-        
-        .mode-toggle label {
-            display: flex;
-            align-items: center;
-            cursor: pointer;
-            font-size: 0.9em;
-        }
-        
-        .mode-toggle input {
-            width: auto;
-            margin-right: 6px;
-        }
-        
-        .processing-box {
-            background: #f0f9ff;
-            border: 1px solid #0ea5e9;
-            border-radius: 4px;
-            padding: 15px;
-            display: none;
-        }
-        
-        .processing-box h4 {
-            margin-bottom: 10px;
-            color: #0c4a6e;
-        }
-        
-        .status-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 15px;
-            font-size: 0.9em;
-        }
-        
-        .controls {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        
-        .progress-bar {
-            background: #e5e7eb;
-            height: 6px;
-            border-radius: 3px;
-            overflow: hidden;
-            margin: 15px 0;
-        }
-        
-        .progress-fill {
-            background: #3b82f6;
-            height: 100%;
-            width: 0%;
-            transition: width 0.3s ease;
-        }
-        
-        .log-box {
-            background: #1f2937;
-            color: #e5e7eb;
-            font-family: 'Courier New', monospace;
-            font-size: 12px;
-            padding: 10px;
-            border-radius: 4px;
-            height: 150px;
-            overflow-y: auto;
-            margin-top: 15px;
-        }
-        
-        .log-entry {
-            margin-bottom: 2px;
-        }
-        
-        .log-success { color: #34d399; }
-        .log-error { color: #f87171; }
-        .log-info { color: #60a5fa; }
-        
-        .help-section {
-            background: #f9fafb;
-            border: 1px solid #e5e7eb;
-            border-radius: 4px;
-            padding: 15px;
-            margin-top: 15px;
-        }
-        
-        .help-title {
-            font-weight: 600;
-            margin-bottom: 10px;
-            cursor: pointer;
-            user-select: none;
-        }
-        
-        .help-content {
-            display: none;
-            font-size: 0.9em;
-            line-height: 1.5;
-        }
-        
-        .help-content.show {
-            display: block;
-        }
-        
-        .help-list {
-            margin: 10px 0 10px 20px;
-        }
-        
-        .help-list li {
-            margin-bottom: 5px;
-        }
-        
-        .grid-2 {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-        }
-        
-        .about-box {
-            background: #f0fdf4;
-            border: 1px solid #22c55e;
-            border-radius: 4px;
-            padding: 15px;
-            font-size: 0.9em;
-            line-height: 1.5;
-        }
-        
-        .about-box h4 {
-            color: #166534;
-            margin-bottom: 8px;
-        }
-        
-        .about-box a {
-            color: #2563eb;
-            text-decoration: none;
-        }
-        
-        .about-box a:hover {
-            text-decoration: underline;
-        }
-        
-        @media (max-width: 768px) {
-            .container { margin: 10px; }
-            .grid-2 { grid-template-columns: 1fr; }
-            .mode-toggle { flex-direction: column; gap: 10px; }
-            .controls { flex-direction: column; }
-        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        :root { --ink:#0f172a; --mute:#64748b; --line:#e5e9f0; --blue:#2563eb; --green:#15803d; --red:#dc2626; }
+        body { font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:#f6f8fc; color:var(--ink); padding:16px 16px 36px; }
+        button, input, select, textarea { font-family:inherit; font-size:13px; }
+        .app { max-width:1080px; margin:0 auto; }
+        header { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+        h1 { font-size:18px; font-weight:650; letter-spacing:-.01em; }
+        header span { color:var(--mute); font-size:13px; }
+        .grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; align-items:stretch; }
+        .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; }
+        .col { display:flex; flex-direction:column; gap:12px; min-width:0; }
+        .mode-toggle { display:inline-flex; background:#eef2f8; border-radius:8px; padding:3px; margin-bottom:10px; }
+        .mode-toggle label { cursor:pointer; }
+        .mode-toggle input { position:absolute; opacity:0; }
+        .mode-toggle span { display:block; padding:4px 14px; border-radius:6px; color:var(--mute); }
+        .mode-toggle input:checked + span { background:#fff; color:var(--blue); font-weight:600; box-shadow:0 1px 2px rgba(15,23,42,.08); }
+        .mode-toggle input:focus-visible + span { outline:2px solid var(--blue); }
+        .naming { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-bottom:10px; }
+        label.field { display:block; font-size:12px; color:var(--mute); }
+        input[type=text], input[type=file], select, textarea { width:100%; margin-top:3px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+        input:focus, select:focus, textarea:focus { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+        textarea { display:block; min-height:230px; resize:vertical; line-height:1.7; font-variant-numeric:tabular-nums; }
+        .format-hint { font-size:12px; color:var(--mute); }
+        .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+        .btn { background:var(--blue); color:#fff; border:1px solid var(--blue); border-radius:8px; padding:6px 14px; font-weight:550; cursor:pointer; }
+        .btn:hover { filter:brightness(1.08); }
+        .btn:disabled { opacity:.4; cursor:default; filter:none; }
+        .btn-secondary { background:#fff; color:var(--ink); border-color:var(--line); }
+        .btn-secondary:hover { background:#f6f8fc; }
+        .btn-success { background:var(--green); border-color:var(--green); margin-left:auto; }
+        .status-row { font-size:13px; color:var(--mute); }
+        .status-row strong { color:var(--ink); }
+        .progress-bar { background:#eef2f8; height:6px; border-radius:3px; overflow:hidden; margin-bottom:6px; }
+        .progress-fill { background:var(--blue); height:100%; width:0; transition:width .3s; }
+        #progressText { font-size:12px; color:var(--mute); }
+        .log-card { flex:1; display:flex; flex-direction:column; min-height:220px; }
+        .log-card h2 { font-size:12px; font-weight:600; color:var(--mute); margin-bottom:6px; }
+        .log-box { flex:1 1 0; min-height:180px; overflow-y:auto; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+        .log-success { color:var(--green); } .log-error { color:var(--red); } .log-info { color:var(--blue); }
+        details { margin-top:12px; padding:10px 14px; }
+        summary { cursor:pointer; font-weight:600; font-size:13px; }
+        details ul { margin:8px 0 0 18px; color:var(--mute); font-size:13px; }
+        a { color:var(--blue); text-decoration:none; }
+        .sign { position:fixed; right:10px; bottom:6px; font-size:11px; color:#64748b; opacity:.55; pointer-events:none; }
+        @media (max-width:800px) { .grid, .naming { grid-template-columns:minmax(0,1fr); } .btn-success { margin-left:0; } .sign { position:static; text-align:right; margin-top:10px; } }
     </style>
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <h1>🌟 Astrogaami - JHD Bulk Generator</h1>
-            <p>Generate accurate horoscope JHD files for research &nbsp;·&nbsp; v3</p>
-        </div>
+    <div class="app">
+        <header>
+            <h1>JHD Bulk Generator</h1>
+            <span>Astrogaami · birth data to Jagannatha Hora files</span>
+        </header>
 
-        <!-- Data Input Section -->
-        <div class="section">
-            <div class="section-title">📝 Enter Your Data</div>
-            
-            <div class="mode-toggle">
-                <label>
-                    <input type="radio" name="inputMode" value="manual" checked onchange="toggleInputMode()">
-                    Manual Entry (paste CSV rows)
-                </label>
-                <label>
-                    <input type="radio" name="inputMode" value="file" onchange="toggleInputMode()">
-                    File Upload (bulk processing)
-                </label>
-            </div>
-
-            <!-- Naming Convention — always visible so user can set before processing -->
-            <div style="margin-bottom: 15px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
-                <div style="font-size: 0.85em; font-weight: 600; color: #475569; margin-bottom: 10px;">🏷️ Output File Naming</div>
-                <div class="grid-2">
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label for="filePrefix" style="font-size:0.82em; color:#64748b;">Prefix (optional)</label>
-                        <input type="text" id="filePrefix" placeholder="e.g. Research_ or Client_">
-                    </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label for="namingStyle" style="font-size:0.82em; color:#64748b;">Naming Style</label>
+        <div class="grid">
+            <main class="card">
+                <div class="mode-toggle">
+                    <label><input type="radio" name="inputMode" value="manual" checked onchange="toggleInputMode()"><span>Paste rows</span></label>
+                    <label><input type="radio" name="inputMode" value="file" onchange="toggleInputMode()"><span>Upload CSV</span></label>
+                </div>
+                <div class="naming">
+                    <label class="field">File prefix
+                        <input type="text" id="filePrefix" placeholder="optional">
+                    </label>
+                    <label class="field">File name
                         <select id="namingStyle">
-                            <option value="name_date">Name + Date  →  Sandeep_1982-05-27.jhd</option>
-                            <option value="name_only">Name Only  →  Sandeep.jhd</option>
-                            <option value="sequential">Sequential  →  Chart_001.jhd</option>
+                            <option value="name_date">Name + date (Sandeep_1982-05-27.jhd)</option>
+                            <option value="name_only">Name only (Sandeep.jhd)</option>
+                            <option value="sequential">Sequential (Chart_001.jhd)</option>
                         </select>
+                    </label>
+                </div>
+                <div id="manualEntry">
+                    <div class="format-hint">Name, Year, Month, Day, Hour (0–23), Minute, Second, City, Country</div>
+                    <textarea id="manualData" aria-label="Birth data rows" placeholder="Sandeep,1982,05,27,23,27,0,Amalapuram,India&#10;John,1985,12,15,10,30,0,New York,USA"></textarea>
+                    <div class="row">
+                        <button class="btn" onclick="processData()">Load rows</button>
+                        <button class="btn btn-secondary" onclick="loadSample()">Sample</button>
+                        <button class="btn btn-secondary" onclick="downloadTemplate()">Template</button>
+                        <button class="btn btn-secondary" onclick="clearData()">Clear</button>
                     </div>
                 </div>
-            </div>
-
-            <!-- Manual Entry -->
-            <div id="manualEntry">
-                <div class="format-hint">
-                    Format: Name,Year,Month,Day,Hour,Minute,Second,City,Country
+                <div id="fileEntry" style="display:none;">
+                    <label class="field">CSV file (save Excel sheets as CSV first)
+                        <input type="file" id="dataFile" accept=".csv,.xlsx,.xls" onchange="handleFileUpload(event)">
+                    </label>
+                    <div class="row"><button class="btn btn-secondary" onclick="downloadTemplate()">Template</button></div>
                 </div>
-                <textarea id="manualData" placeholder="Sandeep,1982,05,27,23,27,0,Amalapuram,India&#10;John,1985,12,15,10,30,0,New York,USA&#10;Maria,1990,08,12,14,15,30,London,UK"></textarea>
-                <div style="margin-top: 10px;">
-                    <button class="btn" onclick="processData()">🚀 Process</button>
-                    <button class="btn btn-secondary" onclick="clearData()">🗑️ Clear</button>
-                    <button class="btn btn-secondary" onclick="downloadTemplate()">📄 Template</button>
-                    <button class="btn btn-secondary" onclick="loadSample()">📋 Sample</button>
-                </div>
-            </div>
+            </main>
 
-            <!-- File Upload -->
-            <div id="fileEntry" style="display: none;">
-                <div class="form-group">
-                    <label for="dataFile">Choose CSV or Excel file:</label>
-                    <input type="file" id="dataFile" accept=".csv,.xlsx,.xls" onchange="handleFileUpload(event)">
-                </div>
-                <button class="btn btn-secondary" onclick="downloadTemplate()">📄 Download Template</button>
-            </div>
-        </div>
-
-        <!-- Processing Section -->
-        <div class="section" id="processingSection" style="display: none;">
-            <div class="section-title">🚀 Generate JHD Files</div>
-            
-            <div class="processing-box" style="display: block;">
-                <div class="status-row">
-                    <span><strong>Ready:</strong> <span id="recordCount">0</span> records</span>
-                    <span>📦 Output: ZIP download</span>
-                </div>
-                
-                <div class="controls" style="margin-top: 10px;">
-                    <button class="btn" id="startBtn" onclick="startProcessing()">🚀 Start Processing</button>
-                    <button class="btn btn-secondary" id="pauseBtn" onclick="pauseProcessing()" disabled>⏸️ Pause</button>
-                    <button class="btn btn-secondary" id="resumeBtn" onclick="resumeProcessing()" disabled>▶️ Resume</button>
-                    <button class="btn btn-secondary" onclick="resetProcessing()">⏹️ Reset</button>
-                    <button class="btn btn-success" id="downloadBtn" onclick="downloadZip()" disabled>📦 Download ZIP</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Progress -->
-        <div id="progressContainer" style="display: none; padding: 0 20px;">
-            <div class="progress-bar">
-                <div class="progress-fill" id="progressFill"></div>
-            </div>
-            <div style="text-align: center; font-size: 0.9em;" id="progressText">Ready to start...</div>
-        </div>
-
-        <!-- Log -->
-        <div style="padding: 0 20px 20px;">
-            <div class="log-box" id="logContainer"></div>
-        </div>
-
-        <!-- Help -->
-        <div class="section">
-            <div class="help-section">
-                <div class="help-title" onclick="toggleHelp()">❓ Help & Guidelines (Click to expand)</div>
-                <div class="help-content" id="helpContent">
-                    <div style="margin-bottom: 15px;">
-                        <strong>✅ DO's for Best Results:</strong>
-                        <ul class="help-list">
-                            <li>Use complete city names: "New York" not "NY"</li>
-                            <li>Include country: Always specify country for accuracy</li>
-                            <li>Use 24-hour format: 14 for 2 PM, not 2</li>
-                            <li>No quotes needed: Cities with spaces work fine</li>
-                            <li>Test first: Try 2-3 records before bulk processing</li>
-                            <li>Check _check_report.csv in the ZIP: matched place and UTC offset for every chart</li>
-                        </ul>
-                    </div>
-                    
-                    <div style="margin-bottom: 15px;">
-                        <strong>❌ DON'Ts to Avoid Issues:</strong>
-                        <ul class="help-list">
-                            <li>Don't use abbreviations: "NYC" → "New York"</li>
-                            <li>Don't skip seconds: Use 0 if unknown</li>
-                            <li>Don't rush processing: Let tool handle API delays</li>
-                            <li>Don't close browser: Keep tab open during processing</li>
-                            <li>Don't rush processing: Use Pause/Resume for large unattended runs</li>
-                        </ul>
-                    </div>
-                    
-                    <div>
-                        <strong>⚡ Pro Tips:</strong>
-                        <ul class="help-list">
-                            <li>Batch size: Any size supported; larger batches just take longer</li>
-                            <li>Peak hours: API sources work best during off-peak hours</li>
-                            <li>Failed rows: no file is made; correct the row and run it again</li>
-                            <li>Births before 1955 in Bombay or Calcutta: verify the time zone in JHora</li>
-                        </ul>
+            <div class="col">
+                <div class="card" id="processingSection" style="display:none;">
+                    <div class="status-row"><strong id="recordCount">0</strong> records ready</div>
+                    <div class="row">
+                        <button class="btn" id="startBtn" onclick="startProcessing()">Generate</button>
+                        <button class="btn btn-secondary" id="pauseBtn" onclick="pauseProcessing()" disabled>Pause</button>
+                        <button class="btn btn-secondary" id="resumeBtn" onclick="resumeProcessing()" disabled>Resume</button>
+                        <button class="btn btn-secondary" onclick="resetProcessing()">Reset</button>
+                        <button class="btn btn-success" id="downloadBtn" onclick="downloadZip()" disabled>Download ZIP</button>
                     </div>
                 </div>
+                <div class="card" id="progressContainer" style="display:none;">
+                    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                    <div id="progressText">Ready to start</div>
+                </div>
+                <div class="card log-card">
+                    <h2>Activity</h2>
+                    <div class="log-box" id="logContainer" aria-live="polite"></div>
+                </div>
             </div>
         </div>
 
-        <!-- About -->
-        <div class="section">
-            <div class="about-box">
-                <h4>🌟 About Jagannatha Hora</h4>
-                <p style="margin-bottom: 10px;">
-                    <strong>Jagannatha Hora</strong> is a free astrology software designed and written by PVR Narasimha Rao. 
-                    It is unmatched in terms of its comprehensive range of astrological calculations and features offered.
-                </p>
-                <p style="margin-bottom: 10px;">
-                    <strong>Download:</strong> <a href="https://www.vedicastrologer.org/jh/" target="_blank">www.vedicastrologer.org/jh</a> 
-                    to open and work with JHD files.
-                </p>
-                <p>
-                    This <strong>JHD Bulk Generator</strong> is a research tool that creates multiple horoscope files efficiently using open-source APIs 
-                    for accurate geographical coordinates and timezone calculations.
-                </p>
-            </div>
-        </div>
+        <details class="card">
+            <summary>Help</summary>
+            <ul>
+                <li>Use full city and country names, and 24-hour time (14 means 2 PM). Use 0 for unknown seconds.</li>
+                <li>Try 2–3 rows first, and keep this tab open while a batch runs.</li>
+                <li>Check _check_report.csv in the ZIP for the matched place and UTC offset of every chart.</li>
+                <li>A failed row gets no file. Correct it and run it again.</li>
+                <li>Verify the time zone in JHora for Bombay or Calcutta births before 1955.</li>
+                <li>Open the files with <a href="https://www.vedicastrologer.org/jh/" target="_blank" rel="noopener">Jagannatha Hora</a>, free software by PVR Narasimha Rao.</li>
+            </ul>
+        </details>
     </div>
+    <div class="sign">www.astrogaami.com | astrogaami@gmail.com | +91-8500-74-1729</div>
 
     <script>
         // Global variables
@@ -469,12 +154,6 @@
             const mode = document.querySelector('input[name="inputMode"]:checked').value;
             document.getElementById('manualEntry').style.display = mode === 'manual' ? 'block' : 'none';
             document.getElementById('fileEntry').style.display = mode === 'file' ? 'block' : 'none';
-        }
-
-        // Toggle help section
-        function toggleHelp() {
-            const content = document.getElementById('helpContent');
-            content.classList.toggle('show');
         }
 
         // Load sample data
